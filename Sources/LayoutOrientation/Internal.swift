@@ -1,0 +1,157 @@
+import UIKit
+import SwiftUI
+
+struct OrientationOverrideModifier: ViewModifier {
+    let orientation: Orientation
+
+    init(_ orientation: Orientation) {
+        self.orientation = orientation
+    }
+
+    func body(content: Content) -> some View {
+        OrientationOverride(orientation) {
+            content
+        }
+    }
+}
+
+struct OrientationOverride<Content: View>: UIViewControllerRepresentable {
+    let orientation: Orientation
+    @ViewBuilder let content: Content
+
+    init(_ orientation: Orientation, @ViewBuilder content: () -> Content) {
+        self.orientation = orientation
+        self.content = content()
+    }
+
+    func makeUIViewController(context: Context) -> OrientationOverrideViewController {
+        let hostingController = UIHostingController(rootView: content)
+        let container = OrientationOverrideViewController(
+            contentViewController: hostingController,
+            orientation: orientation
+        )
+        return container
+    }
+
+    func updateUIViewController(_ uiViewController: OrientationOverrideViewController, context: Context) {
+        // Update the hosted SwiftUI content if needed
+        if let hostingController = uiViewController.children.first as? UIHostingController<Content> {
+            hostingController.rootView = content
+        }
+    }
+}
+
+class OrientationOverrideViewController: UIViewController {
+    private let contentViewController: UIViewController
+    private let orientation: Orientation
+
+    init(contentViewController: UIViewController, orientation: Orientation = .landscapeLeft) {
+        self.contentViewController = contentViewController
+        self.orientation = orientation
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+
+        addChild(contentViewController)
+        view.addSubview(contentViewController.view)
+        contentViewController.didMove(toParent: self)
+
+        setupRotation()
+    }
+
+    private func setupRotation() {
+        let angle: CGFloat
+        switch orientation {
+            case .portrait:
+                angle = 0
+            case .portraitUpsideDown:
+                angle = .pi
+            case .landscapeLeft:
+                angle = -.pi / 2
+            case .landscapeRight:
+                angle = .pi / 2
+        }
+        contentViewController.view.transform = CGAffineTransform(rotationAngle: angle)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+
+        // Determine if dimensions should be swapped based on orientation
+        let shouldSwapDimensions = orientation == .landscapeLeft || orientation == .landscapeRight
+
+        let rotatedBounds: CGRect
+        if shouldSwapDimensions {
+            // Swap dimensions for landscape rotations
+            rotatedBounds = CGRect(
+                x: 0,
+                y: 0,
+                width: view.bounds.height,
+                height: view.bounds.width
+            )
+        } else {
+            // Keep original dimensions for portrait rotations
+            rotatedBounds = view.bounds
+        }
+
+        contentViewController.view.bounds = rotatedBounds
+        contentViewController.view.center = CGPoint(
+            x: view.bounds.midX,
+            y: view.bounds.midY
+        )
+    }
+
+    // CRITICAL: Override trait collection to report correct orientation
+    override var traitCollection: UITraitCollection {
+        let baseTraits = super.traitCollection
+
+        // Create traits based on the target orientation
+        let orientedTraits = baseTraits.modifyingTraits { mutableTraits in
+            switch orientation {
+                case .landscapeLeft, .landscapeRight:
+                    // Landscape orientation
+                    mutableTraits.horizontalSizeClass = .regular
+                    mutableTraits.verticalSizeClass = .compact
+                case .portrait, .portraitUpsideDown:
+                    // Portrait orientation
+                    mutableTraits.horizontalSizeClass = .compact
+                    mutableTraits.verticalSizeClass = .regular
+            }
+        }
+
+        return orientedTraits
+    }
+
+    override func overrideTraitCollection(forChild childViewController: UIViewController) -> UITraitCollection? {
+        return traitCollection
+    }
+
+}
+
+fileprivate struct DemoView: View {
+    fileprivate struct Link: Identifiable, Hashable {
+        let id: Int
+    }
+
+    let links: [Link] = (1...20).map { Link(id: $0) }
+
+    var body: some View {
+        NavigationStack {
+            List(links) { link in
+                NavigationLink(value: link) {
+                    Text("Link \(link.id)")
+                }
+            }
+            .navigationDestination(for: Link.self) { link in
+                Text("Link \(link.id)")
+            }
+            .navigationTitle("Demo")
+        }
+    }
+}
