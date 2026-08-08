@@ -26,6 +26,9 @@ struct OrientationOverride<Content: View>: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> OrientationOverrideViewController {
         let hostingController = UIHostingController(rootView: content)
+        // Ensure the hosted SwiftUI content doesn't paint an opaque (white)
+        // background, so it respects dark mode and any underlying content.
+        hostingController.view.backgroundColor = .clear
         let container = OrientationOverrideViewController(
             contentViewController: hostingController,
             orientation: orientation
