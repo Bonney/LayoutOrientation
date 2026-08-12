@@ -89,15 +89,14 @@ class OrientationOverrideViewController: UIViewController {
         guard newOrientation != orientation else { return }
         orientation = newOrientation
 
-        setupRotation()
-
         // The custom `traitCollection` override derives size classes from
         // `orientation`. Explicitly push the refreshed traits to the hosted
         // content so SwiftUI re-evaluates against the new orientation.
         setOverrideTraitCollection(traitCollection, forChild: contentViewController)
 
-        // Re-run `viewDidLayoutSubviews` with the new orientation so the
-        // content's bounds (and any dimension swap) are recalculated.
+        // Re-run `viewDidLayoutSubviews`, which re-applies both the rotation
+        // transform and the (possibly swapped) content bounds for the new
+        // orientation.
         view.setNeedsLayout()
         view.layoutIfNeeded()
     }
@@ -119,6 +118,14 @@ class OrientationOverrideViewController: UIViewController {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+
+        // Re-apply the rotation transform on every layout pass so it stays in
+        // sync with the bounds swap below. Applying it only in `viewDidLoad`
+        // leaves the transform stale when SwiftUI reuses this view controller
+        // across seat insertions/removals — the bounds get swapped for
+        // landscape while the transform stays identity, so the content renders
+        // unrotated and overflows its cell.
+        setupRotation()
 
         // Determine if dimensions should be swapped based on orientation
         let shouldSwapDimensions = orientation == .landscapeLeft || orientation == .landscapeRight
