@@ -41,12 +41,15 @@ struct OrientationOverride<Content: View>: UIViewControllerRepresentable {
         if let hostingController = uiViewController.children.first as? UIHostingController<Content> {
             hostingController.rootView = content
         }
+        // Propagate any change to the requested orientation so seats re-rotate
+        // when the layout changes (e.g. players are added or removed).
+        uiViewController.updateOrientation(orientation)
     }
 }
 
 class OrientationOverrideViewController: UIViewController {
     private let contentViewController: UIViewController
-    private let orientation: Orientation
+    private var orientation: Orientation
 
     init(contentViewController: UIViewController, orientation: Orientation = .landscapeLeft) {
         self.contentViewController = contentViewController
@@ -66,6 +69,29 @@ class OrientationOverrideViewController: UIViewController {
         contentViewController.didMove(toParent: self)
 
         setupRotation()
+    }
+
+    /// Applies a new orientation to an already-loaded view controller.
+    ///
+    /// Called from `updateUIViewController` so that seats re-rotate when the
+    /// surrounding layout changes (e.g. players are added or removed) rather
+    /// than staying frozen at the orientation captured when the seat first
+    /// appeared.
+    func updateOrientation(_ newOrientation: Orientation) {
+        guard newOrientation != orientation else { return }
+        orientation = newOrientation
+
+        setupRotation()
+
+        // The custom `traitCollection` override derives size classes from
+        // `orientation`. Explicitly push the refreshed traits to the hosted
+        // content so SwiftUI re-evaluates against the new orientation.
+        setOverrideTraitCollection(traitCollection, forChild: contentViewController)
+
+        // Re-run `viewDidLayoutSubviews` with the new orientation so the
+        // content's bounds (and any dimension swap) are recalculated.
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
     }
 
     private func setupRotation() {
