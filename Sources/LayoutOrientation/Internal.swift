@@ -45,6 +45,14 @@ struct OrientationOverride<Content: View>: UIViewControllerRepresentable {
         // when the layout changes (e.g. players are added or removed).
         uiViewController.updateOrientation(orientation)
     }
+
+    // Always fill the space the parent proposes. Without this, SwiftUI falls
+    // back to the hosted content's intrinsic size — which for a freshly
+    // inserted seat is measured before rotation/layout settles — and hands the
+    // seat a too-small frame, leaving a gap in its cell.
+    func sizeThatFits(_ proposal: ProposedViewSize, uiViewController: OrientationOverrideViewController, context: Context) -> CGSize? {
+        proposal.replacingUnspecifiedDimensions()
+    }
 }
 
 class OrientationOverrideViewController: UIViewController {
